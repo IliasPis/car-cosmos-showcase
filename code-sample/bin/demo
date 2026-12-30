@@ -1,0 +1,83 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use PartsFinder\Filters\BitSet;
+use PartsFinder\Filters\FacetIndex;
+use PartsFinder\Fitment\FitmentCheck;
+use PartsFinder\Fitment\FittingVehicle;
+use PartsFinder\Fitment\Source;
+use PartsFinder\Fitment\Statement;
+use PartsFinder\Fitment\Vehicle;
+use PartsFinder\Search\ProductSearch;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
+
+require __DIR__.'/../vendor/autoload.php';
+
+// All makes, models, products and numbers are invented.
+$shelf = [
+    ['name' => 'Πατάκια δαπέδου, μαύρα', 'number' => 'NV4 118 620 K'],
+    ['name' => 'Πατάκια δαπέδου, γκρι', 'number' => 'NV4 118 621 K'],
+    ['name' => 'Λάμπα προβολέα H7, 12V', 'number' => 'LM 7 1255'],
+    ['name' => 'Κάλυμμα καθίσματος, μαύρο', 'number' => 'CV 300 10'],
+    ['name' => 'LED lamps, 2 pieces', 'number' => 'WL 500 12'],
+];
+
+echo "1. Search\n\n";
+$search = ProductSearch::index($shelf);
+$queries = [
+    'πατάκια μαύρα', 'ΜΑΥΡΑ ΠΑΤΑΚΙΑ', 'patakia maura', 'pat;akia ma;yra', 'ka8isma', 'λεδ λαμπσ',
+    'nv4.118.621-k', 'NV4 118 622 K',
+];
+foreach ($queries as $query) {
+    $names = array_map(static fn (int $position): string => $shelf[$position]['name'], iterator_to_array($search->find($query), false));
+    printf("   %s  %s\n", mb_str_pad($query, 16), $names === [] ? 'nothing' : implode(' | ', $names));
+}
+
+echo "\n2. Does it fit a Nordvik Fjell II?\n\n";
+$car = new Vehicle('Nordvik', 'Fjell', 'II', year: 2019);
+$products = [
+    'Floor mats' => [Statement::fits(Source::Supplier, [new FittingVehicle('Nordvik', 'Fjell', 'II', 2017, 2021)], complete: true)],
+    'Boot liner' => [Statement::fits(Source::Supplier, [new FittingVehicle('Nordvik', 'Fjell', 'II', body: 'estate')], complete: true)],
+    'Roof bars' => [Statement::fits(Source::Supplier, [new FittingVehicle('Calero', 'Uno', 'I')], complete: true)],
+    'Seat covers' => [Statement::fits(Source::Supplier, [new FittingVehicle('Calero', 'Uno', 'I')], complete: false)],
+    'Phone charger' => [Statement::universal(Source::Supplier, 'For 12 V sockets.')],
+    'Air freshener' => [],
+];
+foreach ($products as $name => $statements) {
+    $verdict = FitmentCheck::answer($statements, $car);
+    printf("   %-14s %-27s %s\n", $name, $verdict->answer->value, $verdict->reason);
+}
+
+echo "\n3. Filters over 60,000 products\n\n";
+$random = new Randomizer(new Mt19937(7));
+$options = [
+    'type' => ['mats', 'covers', 'lamps', 'car care', 'chargers', 'roof bars', 'wipers', 'tools'],
+    'colour' => ['black', 'grey', 'red', 'blue', 'beige', 'transparent'],
+    'material' => ['rubber', 'textile', 'leather', 'plastic', 'metal'],
+    'availability' => ['in stock', 'on order'],
+];
+$catalogue = [];
+for ($i = 0; $i < 60_000; $i++) {
+    $catalogue[] = array_map(static fn (array $values): string => $values[$random->getInt(0, count($values) - 1)], $options);
+}
+$index = FacetIndex::build($catalogue, array_keys($options))
+    ->with('compatibility', ['fits' => BitSet::of(60_000, range(0, 59_999, 9))]);
+
+$chosen = ['type' => ['mats'], 'colour' => ['black', 'grey'], 'compatibility' => ['fits']];
+$start = hrtime(true);
+$list = $index->products($chosen);
+$counts = $index->counts($chosen);
+$time = (hrtime(true) - $start) / 1e6;
+
+printf("   chosen: mats, black or grey, fits the car\n   products in the list: %s\n", number_format(count($list)));
+foreach (['colour', 'material'] as $filter) {
+    $line = [];
+    foreach ($counts[$filter] as $option => $count) {
+        $line[] = "{$option} {$count}";
+    }
+    printf("   %-9s %s\n", "{$filter}:", implode(', ', $line));
+}
+printf("   the list and all %d numbers took %.1f ms\n", count($counts, COUNT_RECURSIVE) - count($counts), $time);

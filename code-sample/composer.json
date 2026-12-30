@@ -1,0 +1,35 @@
+{
+    "name": "iliaspis/parts-finder",
+    "description": "Search, filters and vehicle compatibility for a catalogue of car parts. A code sample with invented data.",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.4",
+        "ext-intl": "*",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.27",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "PartsFinder\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "PartsFinder\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --no-progress",
+        "style": "pint --test",
+        "demo": "@php bin/demo"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
